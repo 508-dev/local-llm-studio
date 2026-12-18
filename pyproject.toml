@@ -1,0 +1,115 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "local-llm-studio"
+version = "0.1.0"
+description = "Self-hosted web UI for local diffusion image, video, and music models with shared-GPU coordination."
+readme = "README.md"
+license = { text = "AGPL-3.0-or-later" }
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "diffusers==0.43.0",
+  "transformers",
+  "accelerate",
+  "gguf",
+  "bitsandbytes",
+  "safetensors",
+  "sentencepiece",
+  "protobuf",
+  "peft",
+  "imageio",
+  "imageio-ffmpeg",
+  "soundfile",
+  "fastapi",
+  "uvicorn[standard]",
+  "python-multipart",
+  "pillow",
+]
+
+[project.optional-dependencies]
+cpu = [
+  "torch>=2.9",
+  "torchvision",
+]
+cu126 = [
+  "torch>=2.9",
+  "torchvision",
+]
+cu128 = [
+  "torch>=2.9",
+  "torchvision",
+]
+cu130 = [
+  "torch>=2.9",
+  "torchvision",
+]
+
+[project.scripts]
+local-llm-studio = "local_llm_studio.server:main"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.0",
+  "httpx>=0.27",
+  "ruff>=0.9",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["local_llm_studio"]
+
+[tool.uv]
+conflicts = [
+  [
+    { extra = "cpu" },
+    { extra = "cu126" },
+    { extra = "cu128" },
+    { extra = "cu130" },
+  ],
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cpu", extra = "cpu" },
+  { index = "pytorch-cu126", extra = "cu126" },
+  { index = "pytorch-cu128", extra = "cu128" },
+  { index = "pytorch-cu130", extra = "cu130" },
+]
+torchvision = [
+  { index = "pytorch-cpu", extra = "cpu" },
+  { index = "pytorch-cu126", extra = "cu126" },
+  { index = "pytorch-cu128", extra = "cu128" },
+  { index = "pytorch-cu130", extra = "cu130" },
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,22 @@
+# Template systemd user unit for Local LLM Studio.
+# Prefer running ./scripts/install-service.sh, which fills in the absolute
+# repository path and installs this unit into ~/.config/systemd/user/.
+#
+# Optional configuration goes in ~/.config/local-llm-studio/env (KEY=VALUE lines).
+
+[Unit]
+Description=Local LLM Studio (local image, video, and music generation)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@REPO_DIR@
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-%h/.config/local-llm-studio/env
+ExecStart=@VENV_BIN@/local-llm-studio
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

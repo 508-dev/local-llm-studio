@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Local LLM Studio</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="status-bar" aria-label="System status">
+    <div class="status-bar-inner">
+      <div class="brand-row">
+        <span class="brand">Local LLM Studio</span>
+        <div class="status-metrics" id="statusMetrics">
+          <span class="metric" id="metricVram" title="GPU VRAM used / total">VRAM: --</span>
+          <span class="metric" id="metricLoaded" title="Loaded pipeline and idle unload timer">Idle</span>
+          <span class="llm-metrics" id="llmMetrics"></span>
+          <span class="metric" id="metricDisk" title="Free disk space">Disk: --</span>
+        </div>
+      </div>
+      <div class="status-actions">
+        <button type="button" class="btn btn-sm btn-ghost" id="btnReleaseGpu" hidden>Release GPU</button>
+        <span class="llm-actions" id="llmUnloadActions"></span>
+        <button type="button" class="btn btn-sm btn-ghost" id="btnSignOut" hidden>Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Modality Tabs -->
+    <nav class="modality-tabs" role="tablist" aria-label="Generation modality" id="modalityTabs">
+      <button type="button" role="tab" id="tab-image" data-modality="image" aria-selected="true" tabindex="0">Image</button>
+      <button type="button" role="tab" id="tab-video" data-modality="video" aria-selected="false" tabindex="-1">Video</button>
+      <button type="button" role="tab" id="tab-music" data-modality="music" aria-selected="false" tabindex="-1">Music</button>
+    </nav>
+
+    <div class="workspace-grid">
+      <!-- Left / Top: Model Picker + Form -->
+      <section class="panel" aria-labelledby="modelsHeading">
+        <div class="section-head">
+          <h2 id="modelsHeading">Model</h2>
+          <span class="muted small" id="modelSummaryHint"></span>
+        </div>
+        <div class="model-list" id="modelList" role="list"></div>
+        <p class="selected-model-meta small muted" id="selectedModelMeta" hidden></p>
+
+        <form id="genForm" class="gen-form" novalidate>
+          <!-- Image Generate vs Edit switch -->
+          <div class="mode-switch" id="imageModeRow" hidden>
+            <span class="field-label">Mode</span>
+            <div class="segmented" role="group" aria-label="Image task mode">
+              <button type="button" class="seg-btn active" data-task="text-to-image">Generate</button>
+              <button type="button" class="seg-btn" data-task="image-edit">Edit image</button>
+            </div>
+          </div>
+
+          <!-- Input image picker (edit mode) -->
+          <div class="field" id="editImageField" hidden>
+            <label for="inputImageFile" class="field-label">Input image</label>
+            <div class="image-picker">
+              <input type="file" id="inputImageFile" accept="image/*" class="file-input">
+              <div class="image-preview-wrap" id="inputImagePreviewWrap" hidden>
+                <img id="inputImagePreview" alt="Input image preview">
+                <button type="button" class="btn btn-sm btn-ghost" id="btnClearInputImage">Remove</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Primary dynamic fields -->
+          <div id="primaryFields" class="fields-stack"></div>
+
+          <!-- Size presets -->
+          <div class="field" id="sizePresetsField" hidden>
+            <span class="field-label">Size</span>
+            <div class="preset-pills" id="sizePresets"></div>
+          </div>
+
+          <!-- Seed + Batch row -->
+          <div class="inline-row" id="seedBatchRow">
+            <div class="field seed-field">
+              <label for="param-seed" class="field-label">Seed</label>
+              <div class="seed-controls">
+                <input type="number" id="param-seed" name="seed" placeholder="Random" min="-1" max="2147483647" step="1">
+                <button type="button" class="btn btn-sm btn-ghost" id="btnRandomSeed" title="Generate random seed">Dice</button>
+                <label class="lock-toggle" title="Keep this seed on next generate">
+                  <input type="checkbox" id="chkLockSeed">
+                  <span>Lock</span>
+                </label>
+              </div>
+            </div>
+            <div class="field batch-field">
+              <label for="batchCount" class="field-label">Batch</label>
+              <select id="batchCount" name="batch_count">
+                <option value="1" selected>1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Advanced disclosure -->
+          <details class="advanced-details" id="advancedDetails" hidden>
+            <summary>Advanced settings</summary>
+            <div id="advancedFields" class="fields-stack advanced-body"></div>
+          </details>
+
+          <div class="submit-row">
+            <button type="submit" class="btn btn-primary btn-lg" id="btnGenerate">Generate</button>
+          </div>
+          <p class="form-error" id="formError" role="alert" hidden></p>
+        </form>
+
+        <details class="manage-models-details" id="manageModelsDetails">
+          <summary>Manage models</summary>
+          <div class="manage-models-body" id="manageModelsList"></div>
+        </details>
+
+        <div id="unavailableSection" class="unavailable-section" hidden>
+          <h3 class="sub-heading">Unavailable in diffusers 0.43 / CUDA</h3>
+          <div class="model-list" id="unavailableModelList" role="list"></div>
+        </div>
+      </section>
+
+      <!-- Right / Middle: Active Jobs & Latest Result -->
+      <section class="panel" aria-labelledby="activityHeading">
+        <div class="section-head">
+          <h2 id="activityHeading">Output &amp; Queue</h2>
+          <span class="muted small" id="queueCountLabel"></span>
+        </div>
+
+        <div id="activeJobs" class="jobs-list"></div>
+
+        <div id="latestResult" class="latest-result">
+          <div class="empty-state">
+            <p>Generated media will appear here.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Gallery -->
+    <section class="panel gallery-panel" aria-labelledby="galleryHeading">
+      <div class="section-head gallery-head">
+        <h2 id="galleryHeading">Gallery</h2>
+        <div class="filter-pills" id="galleryFilters" role="group" aria-label="Filter gallery by modality">
+          <button type="button" class="pill active" data-filter="all">All</button>
+          <button type="button" class="pill" data-filter="image">Image</button>
+          <button type="button" class="pill" data-filter="video">Video</button>
+          <button type="button" class="pill" data-filter="music">Music</button>
+        </div>
+      </div>
+      <div class="gallery-grid" id="galleryGrid"></div>
+    </section>
+  </main>
+
+  <!-- Native Modal Lightbox -->
+  <dialog id="lightbox" closedby="any" aria-labelledby="lightboxTitle">
+    <div class="dialog-shell">
+      <div class="dialog-header">
+        <h1 id="lightboxTitle" class="dialog-title">Output</h1>
+        <form method="dialog">
+          <button type="submit" class="btn btn-sm btn-ghost" aria-label="Close">Close</button>
+        </form>
+      </div>
+      <div class="dialog-media" id="lightboxMedia"></div>
+      <div class="dialog-actions" id="lightboxActions"></div>
+      <dl class="meta-grid" id="lightboxMeta"></dl>
+    </div>
+  </dialog>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

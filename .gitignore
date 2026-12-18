@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+outputs/
+*.log
+.env
+.DS_Store
+*.safetensors
+*.gguf
+*.bin
+*.pt
+*.ckpt
