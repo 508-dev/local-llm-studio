@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import logging
@@ -87,6 +88,17 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     app.state.worker = worker
 
     @app.middleware("http")
+    async def revalidate_ui_assets(request: Request, call_next):
+        # The UI and its API change together. Make browsers revalidate the page and its
+        # assets on every load (cheap 304s via ETag) so an upgrade never leaves a stale
+        # app.js talking to a newer server.
+        response = await call_next(request)
+        path = request.url.path
+        if path == "/" or path.startswith("/static/"):
+            response.headers.setdefault("Cache-Control", "no-cache")
+        return response
+
+    @app.middleware("http")
     async def auth_middleware(request: Request, call_next):
         token = active_cfg.auth_token
         if not token or request.url.path in _AUTH_EXEMPT_PATHS:
@@ -168,7 +180,14 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         index_file = active_cfg.static_dir / "index.html"
         if not index_file.is_file():
             return JSONResponse({"status": "ok", "message": "Static UI not found"})
-        return FileResponse(index_file)
+        html = index_file.read_text(encoding="utf-8")
+        # Stamp asset URLs with a content hash so a browser holding an old copy fetches the new one.
+        for asset in ("app.js", "style.css"):
+            asset_path = active_cfg.static_dir / asset
+            if asset_path.is_file():
+                digest = hashlib.sha256(asset_path.read_bytes()).hexdigest()[:12]
+                html = html.replace(f'"/static/{asset}"', f'"/static/{asset}?v={digest}"')
+        return HTMLResponse(html)
 
     @app.get("/api/models")
     async def api_list_models():

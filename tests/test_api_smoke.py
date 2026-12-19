@@ -169,3 +169,20 @@ def test_fake_model_end_to_end_warm_cancel_crash_and_limits(tmp_path: Path):
         gallery = client.get("/api/gallery").json()["items"]
         assert len(gallery) == 3
         assert all("abs_path" not in item["output"] for item in gallery)
+
+
+def test_ui_assets_are_revalidated(tmp_path):
+    """Browsers must revalidate the UI so an upgrade never pairs a stale app.js with a newer API."""
+    from fastapi.testclient import TestClient
+
+    from local_llm_studio.config import load_settings
+    from local_llm_studio.server import create_app
+
+    app = create_app(load_settings({"LLS_DATA_DIR": str(tmp_path)}))
+    with TestClient(app) as client:
+        for path in ("/", "/static/app.js", "/static/style.css"):
+            response = client.get(path)
+            assert response.status_code == 200, path
+            assert response.headers.get("cache-control") == "no-cache", path
+        page = client.get("/").text
+        assert '"/static/app.js?v=' in page and '"/static/style.css?v=' in page
